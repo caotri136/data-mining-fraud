@@ -21,58 +21,87 @@ def get_artifacts():
     return load_artifacts()
 
 
+def _get_initial_theme() -> str:
+    try:
+        theme = getattr(st.context, "theme", None)
+        if theme is None:
+            return ""
+        theme_type = getattr(theme, "type", None)
+        if theme_type is None and isinstance(theme, dict):
+            theme_type = theme.get("type")
+        if theme_type in ("dark", "light"):
+            return theme_type
+    except Exception:
+        pass
+    return ""
+
+
 def render_browser_history(current_record=None):
     record_json = json.dumps(current_record or {}, ensure_ascii=False)
+    initial_theme_json = json.dumps(_get_initial_theme())
     components.html(
         f"""
         <style>
-          body {{
-            background-color: #0e1117;
-            color: #ffffff;
+          :root {{
+            --text: #31333f;
+            --surface: #f0f2f6;
+            --surface-hover: #e2e5ec;
+            --border: #d3d7e0;
+            --table-bg: transparent;
+          }}
+          :root[data-theme="dark"] {{
+            --text: #fafafa;
+            --surface: #262730;
+            --surface-hover: #343642;
+            --border: #3d4048;
+            --table-bg: transparent;
+          }}
+          html, body {{
+            background: transparent;
+            color: var(--text);
             font-family: "Source Sans Pro", sans-serif;
             margin: 0;
           }}
           .history-container {{
-            background-color: #0e1117;
-            color: #ffffff;
+            background: transparent;
+            color: var(--text);
             font-family: "Source Sans Pro", sans-serif;
-            padding: 12px;
-            border-radius: 8px;
+            padding: 4px 0;
           }}
           h3 {{
-            color: #ffffff;
+            color: var(--text);
             margin: 0 0 10px 0;
           }}
           #clear-history {{
-            background-color: #262730;
-            color: #ffffff;
-            border: 1px solid #4a4d57;
+            background-color: var(--surface);
+            color: var(--text);
+            border: 1px solid var(--border);
             border-radius: 6px;
             padding: 6px 12px;
             cursor: pointer;
             margin-bottom: 12px;
           }}
           #clear-history:hover {{
-            background-color: #343642;
+            background-color: var(--surface-hover);
           }}
           table {{
             border-collapse: collapse;
             width: 100%;
-            color: #ffffff;
-            background-color: #0e1117;
+            color: var(--text);
+            background: var(--table-bg);
           }}
           th, td {{
-            border: 1px solid #3d4048;
+            border: 1px solid var(--border);
             padding: 8px 10px;
             text-align: left;
-            color: #ffffff;
+            color: var(--text);
           }}
           th {{
-            background-color: #262730;
+            background-color: var(--surface);
             font-weight: 600;
           }}
           p {{
-            color: #ffffff;
+            color: var(--text);
           }}
         </style>
         <div class="history-container">
@@ -81,6 +110,113 @@ def render_browser_history(current_record=None):
           <div id="history"></div>
         </div>
         <script>
+          const initialTheme = {initial_theme_json};
+
+          function parseRgb(colorStr) {{
+            if (!colorStr) return null;
+            const match = colorStr.match(/rgba?\\(\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)(?:\\s*,\\s*([\\d.]+))?\\s*\\)/i);
+            if (!match) return null;
+            const alpha = match[4] !== undefined ? parseFloat(match[4]) : 1;
+            if (alpha === 0) return null;
+            return {{
+              r: parseInt(match[1], 10),
+              g: parseInt(match[2], 10),
+              b: parseInt(match[3], 10)
+            }};
+          }}
+
+          function luminance(rgb) {{
+            return (0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b) / 255;
+          }}
+
+          function detectTheme() {{
+            try {{
+              const parentDoc = window.parent.document;
+              const parentWin = window.parent;
+              const selectors = [
+                '[data-testid="stAppViewContainer"]',
+                '[data-testid="stApp"]',
+                '.stApp',
+                'body',
+                'html'
+              ];
+              for (const sel of selectors) {{
+                const el = sel === 'body'
+                  ? parentDoc.body
+                  : sel === 'html'
+                    ? parentDoc.documentElement
+                    : parentDoc.querySelector(sel);
+                if (!el) continue;
+                const bg = parseRgb(parentWin.getComputedStyle(el).backgroundColor);
+                if (bg) {{
+                  return luminance(bg) < 0.5 ? "dark" : "light";
+                }}
+              }}
+              const textTarget = parentDoc.querySelector('[data-testid="stAppViewContainer"]') || parentDoc.body;
+              if (textTarget) {{
+                const fg = parseRgb(parentWin.getComputedStyle(textTarget).color);
+                if (fg) {{
+                  return luminance(fg) > 0.5 ? "dark" : "light";
+                }}
+              }}
+            }} catch (e) {{
+              // Fall back when parent DOM cannot be inspected
+            }}
+            if (initialTheme === "dark" || initialTheme === "light") {{
+              return initialTheme;
+            }}
+            return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches
+              ? "dark"
+              : "light";
+          }}
+
+          function applyTheme() {{
+            document.documentElement.setAttribute("data-theme", detectTheme());
+          }}
+
+          applyTheme();
+
+          let rafScheduled = false;
+          function scheduleThemeUpdate() {{
+            if (rafScheduled) return;
+            rafScheduled = true;
+            requestAnimationFrame(() => {{
+              rafScheduled = false;
+              applyTheme();
+            }});
+          }}
+
+          try {{
+            const parentDoc = window.parent.document;
+            const headObserver = new MutationObserver(scheduleThemeUpdate);
+            if (parentDoc.head) {{
+              headObserver.observe(parentDoc.head, {{
+                childList: true,
+                subtree: true,
+                characterData: true
+              }});
+            }}
+            const attrObserver = new MutationObserver(scheduleThemeUpdate);
+            if (parentDoc.documentElement) {{
+              attrObserver.observe(parentDoc.documentElement, {{ attributes: true }});
+            }}
+            const stApp = parentDoc.querySelector('[data-testid="stApp"]');
+            if (stApp) {{
+              attrObserver.observe(stApp, {{ attributes: true }});
+            }}
+          }} catch (e) {{
+            // Ignore cross-origin restrictions
+          }}
+
+          if (window.matchMedia) {{
+            const mq = window.matchMedia("(prefers-color-scheme: dark)");
+            if (mq.addEventListener) {{
+              mq.addEventListener("change", applyTheme);
+            }} else if (mq.addListener) {{
+              mq.addListener(applyTheme);
+            }}
+          }}
+
           const key = "fraud_detection_history_v1";
           const current = {record_json};
           let history = JSON.parse(localStorage.getItem(key) || "[]");
