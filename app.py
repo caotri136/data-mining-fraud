@@ -25,7 +25,57 @@ def render_browser_history(current_record=None):
     record_json = json.dumps(current_record or {}, ensure_ascii=False)
     components.html(
         f"""
-        <div style="font-family: sans-serif;">
+        <style>
+          body {{
+            background-color: #0e1117;
+            color: #ffffff;
+            font-family: "Source Sans Pro", sans-serif;
+            margin: 0;
+          }}
+          .history-container {{
+            background-color: #0e1117;
+            color: #ffffff;
+            font-family: "Source Sans Pro", sans-serif;
+            padding: 12px;
+            border-radius: 8px;
+          }}
+          h3 {{
+            color: #ffffff;
+            margin: 0 0 10px 0;
+          }}
+          #clear-history {{
+            background-color: #262730;
+            color: #ffffff;
+            border: 1px solid #4a4d57;
+            border-radius: 6px;
+            padding: 6px 12px;
+            cursor: pointer;
+            margin-bottom: 12px;
+          }}
+          #clear-history:hover {{
+            background-color: #343642;
+          }}
+          table {{
+            border-collapse: collapse;
+            width: 100%;
+            color: #ffffff;
+            background-color: #0e1117;
+          }}
+          th, td {{
+            border: 1px solid #3d4048;
+            padding: 8px 10px;
+            text-align: left;
+            color: #ffffff;
+          }}
+          th {{
+            background-color: #262730;
+            font-weight: 600;
+          }}
+          p {{
+            color: #ffffff;
+          }}
+        </style>
+        <div class="history-container">
           <h3>Prediction history</h3>
           <button id="clear-history">Clear history</button>
           <div id="history"></div>
@@ -47,7 +97,7 @@ def render_browser_history(current_record=None):
               target.innerHTML = "<p>Chưa có lịch sử.</p>";
               return;
             }}
-            target.innerHTML = "<table border='1' cellpadding='5' cellspacing='0'>" +
+            target.innerHTML = "<table>" +
               "<tr><th>Time</th><th>File</th><th>Rows</th><th>Fraud</th><th>Normal</th><th>Fraud rate</th></tr>" +
               history.map(item => `<tr><td>${{item.time}}</td><td>${{item.file_name}}</td><td>${{item.rows}}</td><td>${{item.fraud}}</td><td>${{item.normal}}</td><td>${{item.fraud_rate}}%</td></tr>`).join("") +
               "</table>";
